@@ -152,9 +152,11 @@
     </div>
 
     <script>
-        $(document).ready(function() {
+        function loadLatestMatches() {
+            const loading = showLoading('#videoList', 'Loading the latest matches…');
             // Only the current season's videos
             $.getJSON('/list?season=current', function(data) {
+                loading.done();
                 const videoList = $('#videoList');
                 const latestMatches = [];
                 if (data.length === 0) {
@@ -188,8 +190,11 @@
                 });
             }).fail(function() {
                 console.error('Failed to fetch video data');
+                loading.fail('Could not load the latest matches.', loadLatestMatches);
             });
-        });
+        }
+
+        $(document).ready(loadLatestMatches);
     </script>
 </body>
 </html>

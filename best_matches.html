@@ -289,7 +289,12 @@
             Seasons.fill('#seasonSelect', {first: 2024});
             Seasons.select('#seasonSelect', urlParams);
 
+            // Only the latest request renders, a season or region change makes the slower earlier one stale
+            let requestCount = 0;
+
             function fetchAndRenderTopMatches() {
+                const request = ++requestCount;
+                const loading = showLoading('#videoList', 'Loading match scores…');
                 let searchRegion = $('.selectregion').val();
                 let searchAuto = $('.selectauto').val();
                 const season = $('#seasonSelect').length ? $('#seasonSelect').val() : '';
@@ -304,6 +309,9 @@
                 }
 
                 $.getJSON(jsonUrl, function(eventsData) {
+                    if (request !== requestCount) {
+                        return;
+                    }
                     let topMatches = [];
 
                     eventsData.forEach(event => {
@@ -330,15 +338,19 @@
                     // Check matches from the highest score down until 10 with videos are found
                     topMatches.sort((a, b) => b.totalScore - a.totalScore);
 
-                    videoList.empty();
-
                     if (topMatches.length === 0) {
+                        loading.done();
                         videoList.append(`<li class="video-item">No ${season} matches found yet.</li>`);
                         return;
                     }
 
                     const listUrl = season ? `/list?season=${encodeURIComponent(season)}` : '/list';
+                    loading.text('Finding videos of the top matches…');
                     $.getJSON(listUrl, function(videosData) {
+                        if (request !== requestCount) {
+                            return;
+                        }
+                        loading.done();
                         // Index video matches by team so all matches can be checked quickly
                         const videoMatchesByTeam = {};
                         videosData.forEach(video => {
@@ -385,10 +397,15 @@
                         }
                     }).fail(function() {
                         console.error('Failed to fetch video data');
+                        if (request === requestCount) {
+                            loading.fail('Could not load the match videos.', fetchAndRenderTopMatches);
+                        }
                     });
                 }).fail(function() {
                     console.error('Failed to fetch match data');
-                    videoList.append('<div>Failed to load top matches. Please try again later.</div>');
+                    if (request === requestCount) {
+                        loading.fail('Could not load the top matches.', fetchAndRenderTopMatches);
+                    }
                 });
             }
 

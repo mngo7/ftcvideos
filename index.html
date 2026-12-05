@@ -245,14 +245,18 @@
         const videosPerPage = 5;
         let videosData = [];
         let videosLoaded = false;
+        let videosRequest = null;  // the season's videos being fetched
+        let videosFailed = false;
 
-        // Function to fetch video data of the selected season, then re-run the current search
+        // Function to fetch video data of the selected season, then re-run the current search.
+        // A search before the videos are there shows the loading hint, an error with a retry if they fail.
         function fetchVideos() {
             const season = $('#seasonSelect').val();
             const url = season ? `/list?season=${encodeURIComponent(season)}` : '/list';
             videosLoaded = false;
-            $.getJSON(url, function(data) {
-                if (season !== $('#seasonSelect').val()) {
+            videosFailed = false;
+            const request = videosRequest = $.getJSON(url, function(data) {
+                if (request !== videosRequest) {
                     return; // season changed while loading
                 }
                 videosData = data;
@@ -263,7 +267,20 @@
                 }
             }).fail(function() {
                 console.error('Failed to fetch video data');
+                if (request !== videosRequest) {
+                    return;
+                }
+                videosFailed = true;
+                const searchInput = $('#teamOrVideoSearch').val();
+                if (searchInput) {
+                    renderVideos(searchInput);
+                }
             });
+            // a search from the URL or made during the season change waits with the loading hint
+            const searchInput = $('#teamOrVideoSearch').val();
+            if (searchInput) {
+                renderVideos(searchInput);
+            }
         }
 
         // Function to render videos based on search input
@@ -271,8 +288,16 @@
             const videoList = $('#videoList');
             videoList.empty(); // Clear current list
 
+            if (searchInput && (videosFailed || !videosLoaded)) {
+                $('#topPagination, #bottomPagination').empty();
+            }
+            if (searchInput && videosFailed) {
+                showLoading(videoList, '').fail('Could not load the match videos.', fetchVideos);
+                return;
+            }
             if (searchInput && !videosLoaded) {
-                videoList.append($('<div></div>').text('Loading videos...'));
+                const season = $('#seasonSelect').val() ? $('#seasonSelect option:selected').text() : 'all seasons';
+                showLoading(videoList, `Loading match videos of ${season}…`);
                 return; // rendered again when the season's videos are loaded
             }
 
@@ -410,11 +435,7 @@
         $('#seasonSelect').on('change', function() {
             currentPage = 1;
             Seasons.remember($(this).val());
-            fetchVideos();
-            const searchInput = $('#teamOrVideoSearch').val();
-            if (searchInput) {
-                renderVideos(searchInput); // shows loading until the new season's videos arrive
-            }
+            fetchVideos();  // shows loading until the new season's videos arrive
         });
     </script>
     <script src="/website/render_video.js"></script>

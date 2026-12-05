@@ -2,6 +2,54 @@
 // This module provides a function to render a YouTube video with a custom progress bar, play/pause button, and timestamp.
 // Usage: renderYouTubeVideo(container, { videoId, startTime, endTime, title })
 
+// Loading hint of a list: the match data of a season is megabytes and the first visit can take a while.
+// showLoading(container, message) empties the container and shows a spinner with the message, after a few
+// seconds also how long it has been loading. The returned object changes the message (text), removes the
+// hint (done) or shows an error with a retry button in its place (fail).
+function showLoading(container, message) {
+    if (!document.getElementById('loading-style')) {
+        $('<style id="loading-style"></style>').text(`
+            .loading-item { text-align: center; color: #555; }
+            .loading-row { display: inline-flex; align-items: center; gap: 12px; font-weight: 500; }
+            .loading-spinner { width: 22px; height: 22px; border: 3px solid #e0e0e0; border-top-color: #3498db;
+                border-radius: 50%; animation: loading-spin 0.9s linear infinite; flex: none; }
+            .loading-hint { margin-top: 8px; font-size: 0.9em; color: #777; min-height: 1.4em; }
+            .loading-error { color: #e74c3c; font-weight: 500; }
+            .loading-item button { margin-left: 12px; padding: 4px 14px; cursor: pointer; }
+            @keyframes loading-spin { to { transform: rotate(360deg); } }
+        `).appendTo('head');
+    }
+    const item = $('<li></li>').addClass('video-item loading-item').attr({role: 'status', 'aria-live': 'polite'});
+    const text = $('<span></span>').text(message);
+    const hint = $('<div></div>').addClass('loading-hint');
+    item.append($('<div></div>').addClass('loading-row').append($('<span></span>').addClass('loading-spinner'), text), hint);
+    $(container).empty().append(item);
+
+    const started = Date.now();
+    const timer = setInterval(function() {
+        if (!document.body.contains(item[0])) {
+            clearInterval(timer);
+            return;
+        }
+        const seconds = Math.floor((Date.now() - started) / 1000);
+        if (seconds >= 3) {
+            hint.text(`Still working (${seconds}s): the first visit downloads all the match data, later visits are quicker.`);
+        }
+    }, 1000);
+
+    return {
+        text: function(newMessage) { text.text(newMessage); },
+        done: function() { clearInterval(timer); item.remove(); },
+        fail: function(error, retry) {
+            clearInterval(timer);
+            item.empty().append($('<span></span>').addClass('loading-error').text(error));
+            if (retry) {
+                item.append($('<button></button>').text('Retry').on('click', retry));
+            }
+        },
+    };
+}
+
 // Robot GIFs of a season, by team. Pages with a season dropdown follow it.
 const robotsBySeason = {};
 
