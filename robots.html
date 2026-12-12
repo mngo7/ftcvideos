@@ -163,6 +163,15 @@
             width: 100%;
             aspect-ratio: 1;
         }
+
+        .robot-time {
+            font-size: 0.75em;
+            font-weight: normal;
+            color: #777;
+            text-align: center;
+            line-height: 1.3;
+            margin-top: 2px;
+        }
     </style>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="/seasons.js"></script>
@@ -199,11 +208,23 @@
             Seasons.fill('#seasonSelect', {first: 2025});
             Seasons.select('#seasonSelect');
 
+            // When the GIF was made or last remade: its version is the file's time, in seconds
+            function robotTime(robot) {
+                if (!robot.version) {
+                    return null;
+                }
+                const made = new Date(robot.version * 1000);
+                const date = made.toLocaleDateString(undefined, {dateStyle: 'medium'});
+                const time = made.toLocaleTimeString(undefined, {timeStyle: 'short'});
+                return $('<span></span>').addClass('robot-time').attr('title', made.toString())
+                    .append(document.createTextNode(`Updated ${date}`), '<br>', document.createTextNode(time));
+            }
+
             function render() {
                 const filter = $('#robotFilter').val().trim();
                 const grid = $('#robotGrid').empty();
                 shown.filter(robot => robot.team.startsWith(filter)).forEach(robot => {
-                    grid.append(robotLink(robot, 'robot-card'));
+                    grid.append(robotLink(robot, 'robot-card').append(robotTime(robot)));
                 });
                 if (!grid.children().length) {
                     grid.append('<p>No robots found yet.</p>');
