@@ -208,16 +208,14 @@
             Seasons.fill('#seasonSelect', {first: 2025});
             Seasons.select('#seasonSelect');
 
-            // When the GIF was made or last remade: its version is the file's time, in seconds
+            // The day the GIF was made or last remade: its version is the file's time, in seconds
             function robotTime(robot) {
                 if (!robot.version) {
                     return null;
                 }
                 const made = new Date(robot.version * 1000);
                 const date = made.toLocaleDateString(undefined, {dateStyle: 'medium'});
-                const time = made.toLocaleTimeString(undefined, {timeStyle: 'short'});
-                return $('<span></span>').addClass('robot-time').attr('title', made.toString())
-                    .append(document.createTextNode(`Updated ${date}`), '<br>', document.createTextNode(time));
+                return $('<span></span>').addClass('robot-time').text(`Updated ${date}`);
             }
 
             function render() {
