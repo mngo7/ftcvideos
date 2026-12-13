@@ -112,6 +112,19 @@ Examples
 
 ---
 
+## GET /advance?season=
+The teams advanced to the World Championship (the advancement page), each with its season stats from
+FIRST's official results, its robot GIF and its Behind the Bot video:
+
+    {"season": "2026", "slots": 300, "teams": [{"team": "26000", "event": "AUCMP",
+      "eventName": "Australia Championship", "criteria": "Points", "declined": false,
+      "stats": {"matches": 33, "wins": 26, "losses": 7, "ties": 0, "average": 148.3, "best": 242,
+                "opr": 131.3, "oprEvent": "AUCMP", "events": 3},
+      "robot": null, "behindTheBot": "6gQR3nZBr0k", "behindTheBotRobot": "https://...robot.webp", "videos": 21}]}
+
+Scores leave out penalty points. `opr` is from the qualification matches of the team's best event
+(`oprEvent`), see bin/team_stats.py. `videos` counts the team's matches with a video.
+
 ## GET /matches
 Returns the matches published per-event for a given season as pulled FTC events API.
 

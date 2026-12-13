@@ -118,6 +118,27 @@ function formatTime(seconds) {
 
 let playerCount = 0;
 
+// The YouTube player API loads on its own: a list that is quick to load, e.g. from the browser cache,
+// renders before it, and YT.Player then does not exist yet. Players are made once it is ready.
+const youTubeReady = new Promise(resolve => {
+    if (window.YT && window.YT.Player) {
+        resolve();
+        return;
+    }
+    const previous = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function() {
+        if (previous) previous();
+        resolve();
+    };
+    // in case the API was ready before this page set its callback
+    const timer = setInterval(() => {
+        if (window.YT && window.YT.Player) {
+            clearInterval(timer);
+            resolve();
+        }
+    }, 200);
+});
+
 function renderYouTubeVideo(container, videoData, idx = 0) {
     const { videoId, title } = videoData;
     const segStart = Math.floor(videoData.startTime || 0);
@@ -174,39 +195,45 @@ function renderYouTubeVideo(container, videoData, idx = 0) {
         }
     }
 
-    player = new YT.Player(playerDivId, {
-        height: '450',
-        width: '800',
-        videoId: videoId,
-        playerVars: {
-            autoplay: 0,
-            start: segStart,
-            controls: 0,
-            modestbranding: 1,
-            rel: 0,
-            fs: 0,
-            playsinline: 1
-        },
-        events: {
-            'onReady': function() {
-                if (wholeVideo && player.getDuration() > segStart) {
-                    segmentLength = Math.floor(player.getDuration()) - segStart;
-                    segEnd = segStart + segmentLength;
-                    progressBar.attr('max', segmentLength);
-                    showTime(0);
-                }
-                playPauseBtn.prop('disabled', false);
-                interval = setInterval(update, 250);
-            },
-            'onStateChange': function(e) {
-                if (e.data === YT.PlayerState.PLAYING) {
-                    setPlaying(true);
-                } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
-                    setPlaying(false);
-                }
-                // Buffering and cued keep the button as it is, so that it does not flicker on a seek
-            }
+    youTubeReady.then(() => {
+        // the list was re-rendered while the API loaded
+        if (!document.body.contains(listItem[0])) {
+            return;
         }
+        player = new YT.Player(playerDivId, {
+            height: '450',
+            width: '800',
+            videoId: videoId,
+            playerVars: {
+                autoplay: 0,
+                start: segStart,
+                controls: 0,
+                modestbranding: 1,
+                rel: 0,
+                fs: 0,
+                playsinline: 1
+            },
+            events: {
+                'onReady': function() {
+                    if (wholeVideo && player.getDuration() > segStart) {
+                        segmentLength = Math.floor(player.getDuration()) - segStart;
+                        segEnd = segStart + segmentLength;
+                        progressBar.attr('max', segmentLength);
+                        showTime(0);
+                    }
+                    playPauseBtn.prop('disabled', false);
+                    interval = setInterval(update, 250);
+                },
+                'onStateChange': function(e) {
+                    if (e.data === YT.PlayerState.PLAYING) {
+                        setPlaying(true);
+                    } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
+                        setPlaying(false);
+                    }
+                    // Buffering and cued keep the button as it is, so that it does not flicker on a seek
+                }
+            }
+        });
     });
 
     playPauseBtn.on('click', function() {

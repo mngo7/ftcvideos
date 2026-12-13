@@ -119,6 +119,93 @@
             text-decoration: underline;
         }
 
+        th.sortable {
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+
+        th.sortable::after {
+            content: ' \2195';
+            opacity: 0.5;
+        }
+
+        th.sorted-desc::after {
+            content: ' \2193';
+            opacity: 1;
+        }
+
+        th.sorted-asc::after {
+            content: ' \2191';
+            opacity: 1;
+        }
+
+        td.number {
+            text-align: right;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        th.number {
+            text-align: right;
+        }
+
+        .robot-cell {
+            width: 84px;
+            padding: 6px 8px;
+        }
+
+        .robot-cell img {
+            width: 72px;
+            height: 72px;
+            display: block;
+            object-fit: contain;
+        }
+
+        .no-robot {
+            width: 72px;
+            height: 72px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--light-gray);
+            border-radius: 6px;
+            color: #aaa;
+            font-size: 0.75em;
+            text-align: center;
+        }
+
+        .team-number {
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+
+        .sub {
+            display: block;
+            font-size: 0.8em;
+            color: #777;
+        }
+
+        .tag {
+            display: inline-block;
+            margin-top: 2px;
+            padding: 0 6px;
+            border-radius: 4px;
+            background: #eaf4fc;
+            color: var(--primary-color);
+            font-size: 0.75em;
+        }
+
+        tr.declined td {
+            opacity: 0.55;
+        }
+
+        .table-note {
+            font-size: 0.85em;
+            color: #777;
+            margin-top: -18px;
+        }
+
         #message {
             text-align: center;
             margin: 20px 0;
@@ -170,15 +257,23 @@
         <table>
             <thead>
                 <tr>
-                    <th>Team Number</th>
-                    <th>Advancement Criteria</th>
-                    <th>Advanced From Event</th>
+                    <th>Robot</th>
+                    <th class="sortable" data-sort="team">Team</th>
+                    <th class="sortable" data-sort="event">Advanced From</th>
+                    <th class="sortable number" data-sort="winRate" title="Wins-losses-ties in all the season's matches">Record</th>
+                    <th class="sortable number" data-sort="average" title="Average alliance score, without penalty points">Avg</th>
+                    <th class="sortable number" data-sort="best" title="Best alliance score, without penalty points">Best</th>
+                    <th class="sortable number" data-sort="opr" title="Offensive power rating: the points a team adds to its alliance, at its best event">OPR</th>
+                    <th class="sortable number" data-sort="videos" title="Matches of the team with a video on ftcvideos.org">Videos</th>
                 </tr>
             </thead>
             <tbody id="team-list">
                 <!-- Team rows will be inserted here -->
             </tbody>
         </table>
+        <p class="table-note">Season stats from FIRST's official results. Scores leave out penalty points.
+            OPR is the points a team adds to its alliance, from the qualification matches of its best event.
+            Click a column to sort.</p>
     </div>
 
     <script>
@@ -187,52 +282,119 @@
         Seasons.fill('#seasonSelect', {first: 2025});
         Seasons.select('#seasonSelect', urlParams);
 
+        let teams = [];
+        let sortKey = '';
+        let sortDesc = true;
+
+        function sortValue(team, key) {
+            const stats = team.stats || {};
+            switch (key) {
+                case 'team': return Number(team.team);
+                case 'event': return team.eventName || team.event;
+                case 'winRate': return stats.matches ? (stats.wins + stats.ties / 2) / stats.matches : -1;
+                case 'videos': return team.videos;
+                default: return stats[key] ?? -1;
+            }
+        }
+
+        function cell(content, className) {
+            const td = $('<td></td>');
+            if (className) td.addClass(className);
+            return td.append(content);
+        }
+
+        function renderTeams() {
+            const season = $('#seasonSelect').val();
+            const shown = sortKey ? [...teams].sort((a, b) => {
+                const x = sortValue(a, sortKey), y = sortValue(b, sortKey);
+                const order = typeof x === 'string' ? x.localeCompare(y) : x - y;
+                return sortDesc ? -order : order;
+            }) : teams;
+            $('th.sortable').removeClass('sorted-asc sorted-desc');
+            if (sortKey) {
+                $(`th[data-sort="${sortKey}"]`).addClass(sortDesc ? 'sorted-desc' : 'sorted-asc');
+            }
+            const list = $('#team-list').empty();
+            shown.forEach(team => {
+                const stats = team.stats;
+                const page = `index.html?search=${encodeURIComponent(team.team)}&season=${encodeURIComponent(season)}`;
+                const row = $('<tr></tr>').toggleClass('declined', !!team.declined);
+
+                // the robot from match videos, else the 3D robot of its Behind the Bot video
+                const btbPage = team.behindTheBot ? `behindthebot.html?v=${encodeURIComponent(team.behindTheBot)}` : '';
+                const robot = team.robot
+                    ? $('<a></a>').attr('href', page).append($('<img>').attr({src: team.robot, alt: `Robot of team ${team.team}`, loading: 'lazy'}))
+                    : team.behindTheBotRobot
+                        ? $('<a></a>').attr({href: btbPage, title: 'Robot from its Behind the Bot video'})
+                            .append($('<img>').attr({src: team.behindTheBotRobot, alt: `Robot of team ${team.team}`, loading: 'lazy'}))
+                        : $('<div class="no-robot">no robot yet</div>');
+                row.append(cell(robot, 'robot-cell'));
+
+                const teamCell = $('<div></div>').append($('<a class="team-number"></a>').attr('href', page).text(team.team));
+                if (team.behindTheBot) {
+                    teamCell.append($('<a class="sub"></a>').attr('href', btbPage).text('Behind the Bot'));
+                }
+                // Points is how nearly every team advances, other ways (awards) are worth a tag
+                if (team.criteria && team.criteria !== 'Points') {
+                    teamCell.append($('<span class="tag"></span>').text(team.criteria));
+                }
+                if (team.declined) {
+                    teamCell.append($('<span class="tag"></span>').text('declined'));
+                }
+                row.append(cell(teamCell));
+
+                row.append(cell($('<div></div>').text(team.eventName || team.event)
+                    .append(team.eventName ? $('<span class="sub"></span>').text(team.event) : null)));
+
+                if (stats) {
+                    row.append(cell($('<div></div>').text(`${stats.wins}-${stats.losses}-${stats.ties}`)
+                        .append($('<span class="sub"></span>').text(`${stats.events} event${stats.events === 1 ? '' : 's'}`)), 'number'));
+                    row.append(cell(stats.average != null ? stats.average.toFixed(1) : '–', 'number'));
+                    row.append(cell(stats.best ?? '–', 'number'));
+                    row.append(cell($('<div></div>').text(stats.opr != null ? stats.opr.toFixed(1) : '–')
+                        .append(stats.oprEvent ? $('<span class="sub"></span>').text(stats.oprEvent) : null), 'number'));
+                } else {
+                    row.append(cell('–', 'number'), cell('–', 'number'), cell('–', 'number'), cell('–', 'number'));
+                }
+                row.append(cell(team.videos ? $('<a></a>').attr('href', page).text(team.videos) : '0', 'number'));
+                list.append(row);
+            });
+        }
+
         // Function to fetch and display the data
         async function displayAdvancingTeams() {
             const season = $('#seasonSelect').val();
-            const dataUrl = `/events/${season}/advancement/worlds.json`;
             const message = document.getElementById('message');
-            const teamList = document.getElementById('team-list');
-            teamList.innerHTML = '';
+            $('#team-list').empty();
+            teams = [];
+            message.innerText = 'Loading…';
             try {
-                const response = await fetch(dataUrl);
-                if (!response.ok) {
-                    message.innerText = `No ${season} advancement data yet`;
+                const response = await fetch(`/advance?season=${encodeURIComponent(season)}`);
+                if (season !== $('#seasonSelect').val()) {
+                    return; // season changed while loading
+                }
+                const data = response.ok ? await response.json() : null;
+                if (!data || !data.slots) {
+                    message.innerText = data ? `No ${Seasons.label(Number(season))} World Championship slots announced yet` : `No ${season} advancement data yet`;
                     return;
                 }
-                const data = await response.json();
-
-                const totalSlots = data.reduce((sum, obj) => sum + obj.slots, 0);
-                const filledSlots = data.reduce((sum, obj) => sum + (obj.advancement || []).length, 0);
-                if (totalSlots === 0) {
-                    message.innerText = `No ${season} World Championship slots announced yet`;
-                    return;
-                }
-                message.innerText = `${filledSlots} out of ${totalSlots} slots filled`;
-
-                data.forEach(event => {
-                    (event.advancement || []).forEach(team => {
-                        const row = document.createElement('tr');
-
-                        const teamNumberCell = document.createElement('td');
-                        teamNumberCell.innerHTML = `<a href="index.html?search=${team.team}&page=1">${team.team}</a>`;
-                        row.appendChild(teamNumberCell);
-
-                        const criteriaCell = document.createElement('td');
-                        criteriaCell.textContent = team.criteria;
-                        row.appendChild(criteriaCell);
-
-                        const eventCell = document.createElement('td');
-                        eventCell.textContent = event.advancedFrom;
-                        row.appendChild(eventCell);
-
-                        teamList.appendChild(row);
-                    });
-                });
+                const filled = data.teams.filter(team => !team.declined).length;
+                message.innerText = `${filled} out of ${data.slots} slots filled`;
+                teams = data.teams;
+                renderTeams();
             } catch (error) {
                 console.error('Error fetching or parsing data:', error);
+                message.innerText = 'Could not load the advancing teams. Please reload the page.';
             }
         }
+
+        $('th.sortable').on('click', function() {
+            const key = $(this).data('sort');
+            // numbers start from the highest, names from A
+            sortDesc = sortKey === key ? !sortDesc : !['team', 'event'].includes(key);
+            sortKey = key;
+            renderTeams();
+        });
 
         // Call the function to display the teams, and again when season changes
         displayAdvancingTeams();
